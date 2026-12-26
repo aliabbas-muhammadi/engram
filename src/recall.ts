@@ -21,13 +21,13 @@ export class RecallService {
     assertRecallLimit(limit);
     const canonicalAsOf = assertIsoUtcTimestamp(asOf).value;
 
-    const rows = this.store.queryFacts(query, canonicalAsOf, ['active', 'contextual']);
-    return rows
-      .slice(0, limit)
-      .map((memory, idx) => ({
-        memory,
-        rank: idx + 1
-      }));
+    const rows = this.store.queryFacts(query, canonicalAsOf, ['active', 'contextual'], limit);
+    // Older queryFacts overrides may ignore the optional fourth argument.
+    const bounded = rows.length > limit ? rows.slice(0, limit) : rows;
+    return bounded.map((memory, idx) => ({
+      memory,
+      rank: idx + 1
+    }));
   }
 
   public recallNow(query: string, limit = 1): RecallCandidate[] {

@@ -532,8 +532,10 @@ export class MemoryStore {
   public queryFacts(
     query: string,
     asOf: string,
-    includeStatuses: Array<'active' | 'contextual' | 'flagged'> = ['active', 'contextual']
+    includeStatuses: Array<'active' | 'contextual' | 'flagged'> = ['active', 'contextual'],
+    limit?: number
   ): MemoryRecord[] {
+    if (limit !== undefined) assertRecallLimit(limit);
     const canonicalAsOf = assertIsoUtcTimestamp(asOf).value;
     const safeQuery = buildSafeFtsMatch(query);
     if (!safeQuery || includeStatuses.length === 0) {
@@ -550,8 +552,7 @@ export class MemoryStore {
       }
       return column;
     }).join(', ');
-    const rows = allRows<MemoryRow>(
-      this.db.prepare(`
+    const sql = `
         SELECT rowid, ${asOfColumns}
         FROM (
           SELECT memories.rowid AS rowid, ${QUALIFIED_MEMORY_COLUMNS},
@@ -561,8 +562,9 @@ export class MemoryStore {
                 THEN COALESCE(memories.prior_status, 'active')
               ELSE memories.status
             END AS status_as_of
-          FROM memories
-          JOIN memories_fts ON memories_fts.rowid = memories.rowid
+          -- Keep FTS first. Otherwise SQLite can probe the text index once per stored fact.
+          FROM memories_fts
+          CROSS JOIN memories ON memories.rowid = memories_fts.rowid
           WHERE memories.kind = 'fact'
             AND memories_fts MATCH ?
             AND memories.written_at <= ?
@@ -579,12 +581,18 @@ export class MemoryStore {
           valid_from DESC,
           written_at DESC,
           id ASC
-      `),
+        ${limit === undefined ? '' : 'LIMIT ?'}
+      `;
+    // The normal recall path has one fixed statement shape. Avoid caching
+    // arbitrarily long placeholder lists from callers of queryFacts.
+    const rows = allRows<MemoryRow>(
+      limit !== undefined && includeStatuses.length === 2 ? this.statement(sql) : this.db.prepare(sql),
       canonicalAsOf,
       safeQuery,
       canonicalAsOf,
       canonicalAsOf,
-      ...includeStatuses
+      ...includeStatuses,
+      ...(limit === undefined ? [] : [limit])
     );
 
     return rows.map(mapRow);
