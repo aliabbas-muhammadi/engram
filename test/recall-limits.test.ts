@@ -24,6 +24,35 @@ test('recall rejects invalid limits and respects zero and positive limits', () =
   }
 });
 
+test('recall enforces its contract with a three-argument queryFacts override', () => {
+  class LegacyStore extends MemoryStore {
+    public readonly timestamps: string[] = [];
+
+    public override queryFacts(query: string, asOf: string, statuses?: Parameters<MemoryStore['queryFacts']>[2]) {
+      this.timestamps.push(asOf);
+      return super.queryFacts(query, asOf, statuses);
+    }
+  }
+
+  const store = new LegacyStore({ dbPath: ':memory:' });
+  store.init();
+  try {
+    const at = '2026-01-01T00:00:00.000Z';
+    for (const subjectKey of ['alpha', 'beta']) {
+      store.insertFact({ kind: 'fact', subjectKey, text: 'shared value', validFrom: at, writtenAt: at, confidence: 1 });
+    }
+    const recall = new RecallService(store, { nowUTC: () => '2026-01-01T00:00:00Z' });
+    assert.equal(recall.recallNow('shared', 1).length, 1);
+    assert.deepEqual(store.timestamps, [at]);
+    assert.deepEqual(recall.recallAsOf('shared', at, 0), []);
+    assert.throws(() => recall.recallNow('shared', -1), /limit/);
+    assert.throws(() => recall.recallAsOf('shared', 'invalid', 0), /timestamp/);
+    assert.deepEqual(store.timestamps, [at, at]);
+  } finally {
+    store.close();
+  }
+});
+
 test('fact recall bounds store results after visibility and tie breaking', (t) => {
   const store = new MemoryStore({ dbPath: ':memory:' });
   store.init();
@@ -37,7 +66,7 @@ test('fact recall bounds store results after visibility and tie breaking', (t) =
     store.insertFact({ ...fact, subjectKey: 'alpha', text: 'shared shared' }); // flagged
     store.insertFact({ ...fact, subjectKey: 'beta', text: 'new value', validFrom: later });
 
-    const recall = new RecallService(store);
+    const recall = new RecallService(store, { nowUTC: () => later });
     const reads = t.mock.method(store, 'queryFacts');
     for (const time of [at, later]) {
       const all = store.queryFacts('shared', time);
