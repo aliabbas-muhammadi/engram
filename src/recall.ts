@@ -1,6 +1,5 @@
 import { MemoryStore } from './store.ts';
 import { type Clock, systemClock } from './clock.ts';
-import { assertIsoUtcTimestamp, assertRecallLimit } from './utils.ts';
 import type { MemoryRecord } from './types.ts';
 
 export interface RecallCandidate {
@@ -18,16 +17,11 @@ export class RecallService {
   }
 
   public recallAsOf(query: string, asOf: string, limit = 1): RecallCandidate[] {
-    assertRecallLimit(limit);
-    const canonicalAsOf = assertIsoUtcTimestamp(asOf).value;
-
-    const rows = this.store.queryFacts(query, canonicalAsOf, ['active', 'contextual']);
-    return rows
-      .slice(0, limit)
-      .map((memory, idx) => ({
-        memory,
-        rank: idx + 1
-      }));
+    const rows = this.store.queryFacts(query, asOf, ['active', 'contextual'], limit);
+    return rows.map((memory, idx) => ({
+      memory,
+      rank: idx + 1
+    }));
   }
 
   public recallNow(query: string, limit = 1): RecallCandidate[] {

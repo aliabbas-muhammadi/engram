@@ -86,7 +86,10 @@ truncated.
 Recall limits must be non-negative safe integers. Zero returns no results;
 negative, fractional, non-finite, and unsafe integer limits throw an error.
 This applies to `RecallService.recallAsOf` / `recallNow`,
-`MemoryStore.queryExperiences`, and `retrieveExperience`.
+`MemoryStore.queryFacts`, `MemoryStore.queryExperiences`, and `retrieveExperience`.
+Fact recall applies the limit in SQLite after historical filtering and ranking.
+`queryFacts(query, asOf, includeStatuses, limit)` still returns all matching facts
+when the optional fourth argument is omitted.
 
 Experience parameters are serialized with sorted top-level keys, including
 own keys named `__proto__`. Nested object keys retain their supplied order.
@@ -104,8 +107,9 @@ order (median of 5 runs, in the development container):
 | In memory, no durability | 1.7 s | 0.6 ms |
 
 WAL needs shared memory, so use `enableWal: false` on network filesystems.
-Reusing prepared statements made no measurable difference, so the store only
-caches the two statements every insert runs.
+The store caches the two statements every insert runs and the standard
+two-status fact recall query. Search terms, timestamps, statuses and limits
+are bound on each call.
 
 ## Development
 
