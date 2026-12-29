@@ -663,6 +663,11 @@ test('safe FTS sanitizer neutralizes control operators and quoting safely', () =
   }
 });
 
+test('a NUL in a query separates terms instead of breaking the search', () => {
+  assert.equal(buildSafeFtsMatch('deploys\0allowed'), '"deploys" "allowed"');
+  assert.equal(buildSafeFtsMatch('\0'), null);
+});
+
 test('FTS trigger integrity test fails deterministic-retrieval when ai trigger is missing', () => {
   const dbPath = tempDbPath('fts');
   const store = new MemoryStore({ dbPath, clock: fixedClock('2026-03-03T00:00:00.000Z') });
