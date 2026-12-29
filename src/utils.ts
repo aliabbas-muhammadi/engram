@@ -84,7 +84,7 @@ export function buildSafeFtsMatch(rawQuery: string): string | null {
   for (const token of tokens) {
     const normalized = token
       .normalize('NFKC')
-      .replace(/[()]/g, ' ')
+      .replace(/[()\0]/g, ' ')
       .replace(/[\*\"]/g, ' ')
       .replace(/'/g, ' ')
       .replace(/-/g, ' ')
